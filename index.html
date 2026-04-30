@@ -1,0 +1,587 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Schach Bedrohungs-Detektiv</title>
+<style>
+:root{--bg:#f3e7c8;--paper:#fffaf0;--ink:#1f1f1f;--line:#5a3a1c;--gold:#d4a017;--hell:#f0d9b5;--dunkel:#b58863;}
+*{box-sizing:border-box}
+body{margin:0;padding:10px;background:var(--bg);font-family:Georgia,serif;color:var(--ink);min-height:100vh;-webkit-tap-highlight-color:transparent}
+header{text-align:center;margin-bottom:8px;position:relative}
+header h1{font-size:1.55em;margin:0;color:var(--line);letter-spacing:1px}
+header .sub{font-size:.78em;margin:1px 0 0;font-style:italic;color:#5a3a1c}
+.help-btn{position:absolute;right:4px;top:4px;width:32px;height:32px;border-radius:50%;background:var(--line);color:var(--paper);border:none;font-weight:bold;font-size:1em;cursor:pointer}
+main{max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:8px}
+.panel{background:var(--paper);border:3px solid var(--line);border-radius:10px;padding:10px}
+.runde-zeile{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;font-size:.95em}
+.runde-zeile label{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.runde-zeile select{font-family:inherit;font-size:1em;padding:6px 28px 6px 10px;border:2px solid var(--line);border-radius:6px;background:#fff;color:var(--ink);cursor:pointer;-webkit-appearance:menulist;appearance:menulist;min-height:36px;font-weight:bold}
+.runde-zeile select:focus{outline:2px solid var(--gold);outline-offset:1px}
+.session-stats{display:flex;justify-content:space-around;gap:8px;margin-top:6px;font-size:.85em;text-align:center;flex-wrap:wrap}
+.session-stats>div{flex:1;min-width:70px}
+.session-stats>div b{display:block;font-size:1.4em;color:var(--line);line-height:1}
+.brett-zone{display:flex;flex-direction:column;align-items:center;gap:6px}
+#brett{width:100%;height:auto;max-width:340px;display:block;cursor:pointer;touch-action:manipulation}
+.zug-info{font-size:.95em;text-align:center;color:#5a3a1c;font-style:italic;line-height:1.4}
+.zug-info b{color:var(--line);font-style:normal}
+.frage{font-size:1.05em;text-align:center;font-weight:bold;color:var(--line);margin-top:6px}
+.legende{display:flex;justify-content:center;gap:10px;font-size:.78em;color:#5a3a1c;margin-top:4px;flex-wrap:wrap}
+.legende span{display:inline-flex;align-items:center;gap:4px}
+.legende i{display:inline-block;width:12px;height:12px;border-radius:50%;border:2px solid #555}
+.feedback{margin-top:8px;padding:10px 12px;border-left:3px solid var(--line);border-radius:5px;font-size:.95em;line-height:1.45;background:#f5ecd5;display:none}
+.feedback.on{display:block}
+.feedback b{color:var(--line)}
+.btn{width:100%;padding:12px;font-size:1.02em;font-family:inherit;font-weight:bold;background:var(--line);color:var(--paper);border:none;border-radius:8px;cursor:pointer;transition:background .15s;min-height:44px;margin-top:8px}
+.btn:hover:not(:disabled){background:#3a2210}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn-sek{background:#888}
+.btn-sek:hover:not(:disabled){background:#666}
+.btn-row{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.btn-row .btn{margin-top:0}
+.dlg-bg{position:fixed;inset:0;background:rgba(0,0,0,.65);display:none;align-items:flex-end;justify-content:center;z-index:100;padding:0}
+.dlg-bg.active{display:flex}
+@media(min-width:600px){.dlg-bg{align-items:center;padding:16px}}
+.dlg{background:var(--paper);width:100%;max-width:520px;border-radius:14px 14px 0 0;padding:18px;border:3px solid var(--line);max-height:92vh;overflow-y:auto;box-shadow:0 -10px 40px rgba(0,0,0,.4)}
+@media(min-width:600px){.dlg{border-radius:14px}}
+.dlg h2{color:var(--line);margin:0 0 8px}
+.help-text{font-size:.92em;line-height:1.5}
+.help-text ul{padding-left:20px;margin:6px 0}
+.help-text code{font-family:'Courier New',monospace;background:#f5ecd5;padding:1px 4px;border-radius:3px;font-size:.95em}
+@media(min-width:760px){
+  body{padding:18px}
+  main{max-width:980px;display:grid;grid-template-columns:1fr 320px;grid-template-rows:auto auto;gap:14px}
+  header{grid-column:1 / 3;margin-bottom:0}
+  header h1{font-size:2em}
+  header .sub{font-size:.95em}
+  .panel.status-pan{grid-column:2;grid-row:1}
+  .panel.brett-pan{grid-column:1;grid-row:1 / span 2}
+  .panel.aktion-pan{grid-column:2;grid-row:2}
+  #brett{max-width:380px}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Bedrohungs-Detektiv</h1>
+  <p class="sub">Welche Figuren stehen im Feuer?</p>
+  <button class="help-btn" id="btnHelp" title="Hilfe">?</button>
+</header>
+<main>
+  <div class="panel status-pan">
+    <div class="runde-zeile">
+      <span>Runde <b id="runde">1</b></span>
+      <label>Stufe:
+        <select id="stufeSelect">
+          <option value="leicht" selected>leicht</option>
+          <option value="mittel">mittel</option>
+          <option value="schwer">schwer</option>
+          <option value="mix">bunt gemischt</option>
+        </select>
+      </label>
+    </div>
+    <div class="session-stats">
+      <div><b id="sPunkte">0</b>Punkte</div>
+      <div><b id="sRichtig">0</b>Treffer</div>
+      <div><b id="sFalsch">0</b>Fehler</div>
+      <div><b id="sBest">&ndash;</b>Bestwert</div>
+    </div>
+  </div>
+  <div class="panel brett-pan">
+    <div class="brett-zone">
+      <svg id="brett" viewBox="0 0 360 360"></svg>
+      <div class="zug-info" id="zugInfo">&nbsp;</div>
+      <div class="frage" id="frage">&nbsp;</div>
+      <div class="legende">
+        <span><i style="background:#ff6b6b"></i>Verd&auml;chtig</span>
+        <span><i style="background:#7ed27e"></i>Treffer</span>
+        <span><i style="background:#f0a05a"></i>&Uuml;bersehen</span>
+      </div>
+    </div>
+  </div>
+  <div class="panel aktion-pan">
+    <div class="feedback" id="feedback"></div>
+    <div class="btn-row">
+      <button class="btn" id="btnPruefen">Auswerten</button>
+      <button class="btn" id="btnWeiter" disabled>N&auml;chste</button>
+    </div>
+    <button class="btn btn-sek" id="btnReset">Punkte zur&uuml;cksetzen</button>
+  </div>
+</main>
+
+<div class="dlg-bg" id="dlgHelp">
+  <div class="dlg">
+    <h2>Wie es geht</h2>
+    <div class="help-text">
+      <p>Du siehst eine Schachstellung. <b>Eine Farbe</b> wird befragt. Tippe alle Figuren <b>dieser Farbe</b> an, die <b>im n&auml;chsten Zug geschlagen</b> werden k&ouml;nnten. Mit "Auswerten" schaust du nach.</p>
+      <ul>
+        <li>Du kannst <b>jede Figur</b> antippen (au&szlig;er K&ouml;nige). Aber <b>aufgepasst</b>: gegnerische oder ungef&auml;hrdete Figuren z&auml;hlen als Fehler!</li>
+        <li>Verd&auml;chtige Figuren werden mit einem <b style="color:#ff6b6b">roten Ring</b> markiert. Erneut antippen entfernt die Markierung.</li>
+        <li>Pro <b>Treffer +2 Punkte</b>, pro <b>Fehlklick &minus;1 Punkt</b> (nie unter 0 in der Runde).</li>
+        <li>Bonus: alles richtig &amp; nichts &uuml;bersehen &rarr; <b>+2 Punkte extra</b>.</li>
+        <li>Gefesselte Figuren oder Damen-Schach werden hier wie normale Drohungen behandelt: wenn die Figur <b>geschlagen werden k&ouml;nnte</b>, ist sie bedroht.</li>
+        <li>Schl&uuml;sselbegriffe: <b>Spie&szlig;</b> (zwei Figuren auf einer Linie, vorne wertvoll), <b>Fesselung</b> (Figur darf wegen K&ouml;nig nicht weg), <b>Doppelangriff</b> (eine Figur greift zwei).</li>
+      </ul>
+      <p>Stufenwechsel ist jederzeit m&ouml;glich; Punkte bleiben erhalten und der Wechsel gilt ab der n&auml;chsten Aufgabe.</p>
+    </div>
+    <button class="btn" id="btnHelpClose">Verstanden</button>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   AUFGABEN
+   FEN-Placement (Reihen 8 -> 1).
+   wer: 'w'/'s' = welche Farbe wird befragt? (Ihre Figuren in Gefahr.)
+   t:  Hinweis-Text (mit Erkl\u00e4rung der typischen Drohung)
+   Bedrohungen werden zur Laufzeit aus der Stellung berechnet.
+============================================================ */
+const AUFGABEN = {
+leicht: [
+  // 1: Bauer attackiert Springer
+  {f:'4k3/8/5n2/4P3/8/8/8/4K3', wer:'s',
+   t:'<b>Bauernangriff:</b> Wei\u00dfe Bauern schlagen <b>diagonal nach vorn</b>. Welche schwarze Figur kann der Bauer auf e5 nehmen?'},
+  // 2: Dame greift L\u00e4ufer auf langer Diagonale
+  {f:'4k3/8/q7/8/8/8/4B3/4K3', wer:'w',
+   t:'<b>Lange Diagonale:</b> Die schwarze Dame zielt entlang einer schr\u00e4gen Bahn auf eine wei\u00dfe Figur.'},
+  // 3: Turm auf offener Linie greift Turm
+  {f:'q3k3/8/8/8/8/8/8/R3K3', wer:'w',
+   t:'<b>Offene Linie:</b> Auf der a-Linie steht etwas im Weg \u2013 oder doch nicht?'},
+  // 4: L\u00e4ufer greift Springer
+  {f:'4k3/8/2b5/8/8/5N2/8/4K3', wer:'w',
+   t:'<b>L\u00e4uferzug:</b> Der schwarze L\u00e4ufer scannt eine Diagonale. Wer steht ihm im Weg?'},
+  // 5: Bauer greift Bauer
+  {f:'4k3/8/8/3p4/4P3/8/8/4K3', wer:'w',
+   t:'<b>Bauern-Duell:</b> Schwarze Bauern schlagen diagonal nach unten. Welcher wei\u00dfe Bauer ist in Reichweite?'},
+  // 6: Dame greift Turm vertikal
+  {f:'4k3/7r/8/8/8/8/8/4K2Q', wer:'s',
+   t:'<b>Turmlinie:</b> Die wei\u00dfe Dame teilt h-Linie mit jemandem.'},
+  // 7: Springer greift Dame
+  {f:'4k3/8/8/3q4/8/4N3/8/4K3', wer:'s',
+   t:'<b>Springer-Sprung:</b> Springer ziehen im L. Welche schwarze Figur sitzt in einem solchen L?'},
+  // 8: L\u00e4ufer greift Turm
+  {f:'4k3/8/8/8/3B4/8/8/r3K3', wer:'s',
+   t:'<b>Schr\u00e4ge:</b> Der wei\u00dfe L\u00e4ufer beherrscht eine ganze Diagonale.'},
+  // 9: zwei Bauern greifen einen Springer
+  {f:'4k3/8/3n4/2P1P3/8/8/8/4K3', wer:'s',
+   t:'<b>Doppel-Bauer:</b> Zwei wei\u00dfe Bauern lauern. Welche schwarze Figur ist in akuter Gefahr?'},
+  // 10: Turm greift L\u00e4ufer auf gleicher Reihe
+  {f:'4k3/8/8/8/R5b1/8/8/4K3', wer:'s',
+   t:'<b>4. Reihe:</b> Wei\u00dfer Turm und schwarzer L\u00e4ufer teilen sich eine Reihe.'}
+],
+mittel: [
+  // 1: Springergabel: Springer greift K\u00f6nig & Dame
+  {f:'4k3/8/8/3q4/5N2/8/8/4K3', wer:'s',
+   t:'<b>Springergabel:</b> Ein wei\u00dfer Springer kann zwei schwarze Figuren gleichzeitig bedrohen.'},
+  // 2: Spie\u00df: Dame hinter K\u00f6nig
+  {f:'8/8/8/8/8/8/k7/q5RK', wer:'s',
+   t:'<b>Spie\u00df:</b> Der wei\u00dfe Turm zielt auf etwas Wertvolles \u2013 dahinter steht noch mehr.'},
+  // 3: Fesselung: Turm fesselt Springer an K\u00f6nig
+  {f:'4k3/8/8/4n3/8/8/4R3/4K3', wer:'s',
+   t:'<b>Fesselung:</b> Der schwarze Springer kann nicht weg \u2013 dahinter steht der eigene K\u00f6nig.'},
+  // 4: Doppelangriff Dame
+  {f:'4k3/8/8/8/3Q2n1/8/3r4/4K3', wer:'s',
+   t:'<b>Doppelangriff:</b> Die wei\u00dfe Dame steht zentral und mehrere schwarze Figuren liegen in ihrem Strahl.'},
+  // 5: Mehrere wei\u00dfe Figuren unter Druck
+  {f:'r3k3/8/8/8/2b5/8/4P3/R3K3', wer:'w',
+   t:'<b>Mehrfach-Stress:</b> Mehrere wei\u00dfe Figuren stehen unter Beschuss \u2013 von Turm und L\u00e4ufer.'},
+  // 6: Springer greift Turm und L\u00e4ufer (Gabel)
+  {f:'4k3/8/8/8/2N5/8/r2b4/4K3', wer:'s',
+   t:'<b>Springergabel:</b> Eine wei\u00dfe Figur kann gleich zwei schwarze in einem Sprung erreichen.'},
+  // 7: Dame greift mehrere
+  {f:'4k3/8/8/4r3/4Q3/8/4n3/4K3', wer:'s',
+   t:'<b>Dame in der Mitte:</b> Schwarze Figuren auf der gleichen Linie wie die Dame sollten nervös werden.'},
+  // 8: Bauer + L\u00e4ufer
+  {f:'4k3/8/8/3n4/2P5/8/4B3/4K3', wer:'s',
+   t:'<b>Mehrere Bedrohungen:</b> Bauer und L\u00e4ufer interessieren sich f\u00fcr verschiedene schwarze Figuren.'},
+  // 9: L\u00e4ufer auf langer Diagonale
+  {f:'6k1/5p2/8/8/2B5/1Q6/8/4K3', wer:'s',
+   t:'<b>Lange Diagonale:</b> Der wei\u00dfe L\u00e4ufer beherrscht die a2-g8-Diagonale. Welche schwarze Figur f\u00fchlt sich unwohl?'},
+  // 10: Turm greift Turm, dahinter Dame
+  {f:'r2qk3/8/8/8/8/8/8/3RK3', wer:'s',
+   t:'<b>Auf der Linie:</b> Vom wei\u00dfen Turm bis hin zu hinteren Reihen \u2013 wer steht im Strahl?'}
+],
+schwer: [
+  // 1: Spie\u00df Dame-K\u00f6nig
+  {f:'4k3/8/8/8/8/8/4q3/4R2K', wer:'s',
+   t:'<b>Klassischer Spie\u00df:</b> Vor der wertvollen Figur steht der K\u00f6nig nicht \u2013 wer eigentlich?'},
+  // 2: Fesselung absolut + zus\u00e4tzliche Drohung
+  {f:'4k3/4r3/8/8/8/8/4R3/4K3', wer:'s',
+   t:'<b>Stille Fesselung:</b> Der schwarze Turm sieht harmlos aus, aber er kann nicht weg.'},
+  // 3: Springergabel: Springer attackiert Turm und Dame
+  {f:'r3k3/2N5/8/3q4/8/8/8/4K3', wer:'s',
+   t:'<b>Versteckte Drohungen:</b> Wei\u00df hat eine aktive Figur weit vorne. Welche schwarzen Figuren sind in akuter Gefahr?'},
+  // 4: L\u00e4uferpaar attackiert
+  {f:'r3k2r/8/8/8/8/3B4/8/B3K3', wer:'s',
+   t:'<b>L\u00e4uferpaar:</b> Beide wei\u00dfe L\u00e4ufer beherrschen je eine Diagonale.'},
+  // 5: L\u00e4ufer trifft auf Turm in der Ecke
+  {f:'r3k2r/8/8/3B4/8/8/8/4K3', wer:'s',
+   t:'<b>Diagonale gegen Linie:</b> Der wei\u00dfe L\u00e4ufer kontrolliert eine lange Diagonale \u2013 welche schwarze Figur steht im Weg?'},
+  // 6: Doppelangriff durch Dame
+  {f:'r3k1nr/8/8/4Q3/8/8/8/4K3', wer:'s',
+   t:'<b>Damenstrahl:</b> Eine zentral postierte wei\u00dfe Dame f\u00e4chert in alle Richtungen.'},
+  // 7: Spie\u00df mit L\u00e4ufer
+  {f:'7k/6q1/5b2/8/3B4/8/8/4K3', wer:'s',
+   t:'<b>Diagonal-Spie\u00df:</b> Wei\u00dfer L\u00e4ufer auf einer langen Diagonale, dahinter mehrere Figuren.'},
+  // 8: Versteckter Doppelangriff
+  {f:'r3k3/8/8/8/3n4/8/8/3RK2R', wer:'s',
+   t:'<b>Springer in der Mitte:</b> Achtung: er ist nicht nur Angreifer, sondern auch Angriffsziel.'},
+  // 9: Mehrere Bedrohungen, Schwarz unter Druck
+  {f:'r2qk1nr/8/8/8/4Q3/8/8/3RK3', wer:'s',
+   t:'<b>Druckaufbau:</b> Wei\u00df hat aktive Figuren \u2013 welche schwarzen R\u00fcckreihen-Figuren sind in Reichweite?'},
+  // 10: Wei\u00df unter Druck
+  {f:'q3k3/8/8/8/2b5/8/4N3/3RK3', wer:'w',
+   t:'<b>Weiß im Visier:</b> Schwarze Figuren strahlen auf wei\u00dfe Figuren.'}
+]
+};
+
+const STUFEN_NAMEN={leicht:'leicht', mittel:'mittel', schwer:'schwer', mix:'bunt gemischt'};
+const FIG_UNICODE = {
+  K:'\u2654', Q:'\u2655', R:'\u2656', B:'\u2657', N:'\u2658', P:'\u2659',
+  k:'\u265A', q:'\u265B', r:'\u265C', b:'\u265D', n:'\u265E', p:'\u265F'
+};
+const FIG_NAME = {K:'K\u00f6nig', Q:'Dame', R:'Turm', B:'L\u00e4ufer', N:'Springer', P:'Bauer'};
+
+/* ============================================================
+   ATTACK ENGINE
+============================================================ */
+function fenToBoard(fen){
+  // 8x8 array, board[r][c] = 'P' / 'p' / null
+  const board=[];
+  const ranks=fen.split('/');
+  for(let r=0;r<8;r++){
+    const row=new Array(8).fill(null);
+    let c=0;
+    for(const ch of ranks[r]){
+      if(/[1-8]/.test(ch)){ c+=parseInt(ch,10); continue; }
+      row[c]=ch; c++;
+    }
+    board.push(row);
+  }
+  return board;
+}
+function inBoard(r,c){ return r>=0 && r<8 && c>=0 && c<8; }
+function isWhite(p){ return p && p===p.toUpperCase(); }
+function isBlack(p){ return p && p===p.toLowerCase(); }
+
+// Returns array of [r,c] squares attacked by piece at (r,c).
+function attackedSquares(board, r, c){
+  const p=board[r][c]; if(!p) return [];
+  const res=[];
+  const t=p.toUpperCase();
+  if(t==='P'){
+    // wei\u00dfer Bauer: Zug nach r-1; schwarzer: r+1
+    const dir = isWhite(p) ? -1 : 1;
+    [[dir,-1],[dir,1]].forEach(([dr,dc])=>{
+      const nr=r+dr, nc=c+dc;
+      if(inBoard(nr,nc)) res.push([nr,nc]);
+    });
+  } else if(t==='N'){
+    [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]].forEach(([dr,dc])=>{
+      const nr=r+dr, nc=c+dc;
+      if(inBoard(nr,nc)) res.push([nr,nc]);
+    });
+  } else if(t==='K'){
+    for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++){
+      if(!dr&&!dc) continue;
+      const nr=r+dr, nc=c+dc;
+      if(inBoard(nr,nc)) res.push([nr,nc]);
+    }
+  } else {
+    const dirs=[];
+    if(t==='R'||t==='Q') dirs.push([-1,0],[1,0],[0,-1],[0,1]);
+    if(t==='B'||t==='Q') dirs.push([-1,-1],[-1,1],[1,-1],[1,1]);
+    dirs.forEach(([dr,dc])=>{
+      let nr=r+dr, nc=c+dc;
+      while(inBoard(nr,nc)){
+        res.push([nr,nc]);
+        if(board[nr][nc]) break;       // Blocker stoppt
+        nr+=dr; nc+=dc;
+      }
+    });
+  }
+  return res;
+}
+
+// Set of bedrohte eigene Figuren (als 'r,c'-Strings).
+function findThreats(fen, side){
+  const board = fenToBoard(fen);
+  const eigenIstWeiss = (side==='w');
+  const threats = new Set();
+  for(let r=0;r<8;r++)for(let c=0;c<8;c++){
+    const p=board[r][c]; if(!p) continue;
+    const angreiferIstWeiss = isWhite(p);
+    if(angreiferIstWeiss === eigenIstWeiss) continue; // muss Gegner sein
+    const sqs = attackedSquares(board, r, c);
+    sqs.forEach(([tr,tc])=>{
+      const ziel=board[tr][tc];
+      if(!ziel) return;
+      const zielIstWeiss = isWhite(ziel);
+      if(zielIstWeiss !== eigenIstWeiss) return; // muss eigene Figur sein
+      // K\u00f6nig-Bedrohung = Schach. Z\u00e4hlt auch.
+      threats.add(tr+','+tc);
+    });
+  }
+  return threats;
+}
+
+// Sammle f\u00fcr Erkl\u00e4rung: pro bedrohter Figur die Angreifer.
+function attackerInfo(fen, side){
+  const board = fenToBoard(fen);
+  const eigenIstWeiss = (side==='w');
+  const info = {};   // 'r,c' -> [[ar,ac,piece], ...]
+  for(let r=0;r<8;r++)for(let c=0;c<8;c++){
+    const p=board[r][c]; if(!p) continue;
+    if(isWhite(p) === eigenIstWeiss) continue;
+    const sqs = attackedSquares(board, r, c);
+    sqs.forEach(([tr,tc])=>{
+      const ziel=board[tr][tc];
+      if(!ziel) return;
+      if(isWhite(ziel) !== eigenIstWeiss) return;
+      const key=tr+','+tc;
+      if(!info[key]) info[key]=[];
+      info[key].push([r,c,p]);
+    });
+  }
+  return info;
+}
+
+const state = {
+  punkte:0, richtig:0, falsch:0, bestwert:null,
+  runde:1, stufe:'leicht',
+  benutzt:{leicht:new Set(), mittel:new Set(), schwer:new Set()},
+  aktuell:null,
+  board:null,            // fenToBoard
+  threats:null,          // Set 'r,c'
+  markiert:new Set(),    // Set 'r,c' (User-Klicks)
+  ausgewertet:false
+};
+
+/* ===== HELPER ===== */
+function shuffle(arr){
+  const a=arr.slice();
+  for(let i=a.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [a[i],a[j]]=[a[j],a[i]];
+  }
+  return a;
+}
+function pickAufgabe(){
+  let stufe=state.stufe;
+  if(stufe==='mix'){
+    const stufen=['leicht','mittel','schwer'];
+    stufe=stufen[Math.floor(Math.random()*stufen.length)];
+  }
+  let pool=AUFGABEN[stufe].map((a,i)=>({stufe, idx:i, ...a}))
+    .filter(a=>!state.benutzt[a.stufe].has(a.idx));
+  if(pool.length===0){
+    state.benutzt[stufe].clear();
+    pool=AUFGABEN[stufe].map((a,i)=>({stufe, idx:i, ...a}));
+  }
+  const wahl=pool[Math.floor(Math.random()*pool.length)];
+  state.benutzt[wahl.stufe].add(wahl.idx);
+  return wahl;
+}
+function feldName(r,c){ return 'abcdefgh'[c] + (8-r); }
+
+/* ============================================================
+   BRETT
+============================================================ */
+function drawBrett(){
+  const svg=document.getElementById('brett');
+  const SIZE=360, M=8, BOARD=SIZE-2*M, CELL=BOARD/8;
+  let h='';
+  h+=`<rect x="2" y="2" width="${SIZE-4}" height="${SIZE-4}" fill="#ede0bf" stroke="#5a3a1c" stroke-width="3" rx="6"/>`;
+  for(let r=0;r<8;r++){
+    for(let c=0;c<8;c++){
+      const x=M+c*CELL, y=M+r*CELL;
+      const dunkel=(r+c)%2===1;
+      const fill = dunkel?'#b58863':'#f0d9b5';
+      h+=`<rect x="${x}" y="${y}" width="${CELL}" height="${CELL}" fill="${fill}" data-r="${r}" data-c="${c}" class="cell"/>`;
+    }
+  }
+  // Koordinaten
+  for(let c=0;c<8;c++){
+    h+=`<text x="${M+c*CELL+CELL-3}" y="${M+8*CELL-3}" text-anchor="end" font-size="9" fill="#5a3a1c" font-family="Georgia,serif" pointer-events="none">${'abcdefgh'[c]}</text>`;
+  }
+  for(let r=0;r<8;r++){
+    h+=`<text x="${M+3}" y="${M+r*CELL+10}" font-size="9" fill="#5a3a1c" font-family="Georgia,serif" pointer-events="none">${8-r}</text>`;
+  }
+  // Figuren
+  for(let r=0;r<8;r++)for(let c=0;c<8;c++){
+    const ch=state.board[r][c]; if(!ch) continue;
+    const fig=FIG_UNICODE[ch]; if(!fig) continue;
+    const x=M+c*CELL+CELL/2;
+    const y=M+r*CELL+CELL*0.78;
+    const istWeiss=isWhite(ch);
+    const fill=istWeiss?'#fff':'#1f1f1f';
+    h+=`<text x="${x}" y="${y}" text-anchor="middle" font-size="${CELL*0.78}" fill="${fill}" stroke="#000" stroke-width="${istWeiss?1.2:0.5}" paint-order="stroke fill" pointer-events="none">${fig}</text>`;
+  }
+  // Markierungen
+  const eigenIstWeiss = state.aktuell.wer==='w';
+  state.markiert.forEach(key=>{
+    const [r,c]=key.split(',').map(Number);
+    const cx=M+c*CELL+CELL/2, cy=M+r*CELL+CELL/2;
+    let stroke='#ff6b6b';
+    if(state.ausgewertet){
+      stroke = state.threats.has(key) ? '#16a34a' : '#dc2626';
+    }
+    h+=`<circle cx="${cx}" cy="${cy}" r="${CELL*0.46}" fill="none" stroke="${stroke}" stroke-width="4" pointer-events="none"/>`;
+  });
+  // Nach Auswertung: \u00fcbersehene
+  if(state.ausgewertet){
+    state.threats.forEach(key=>{
+      if(state.markiert.has(key)) return;
+      const [r,c]=key.split(',').map(Number);
+      const cx=M+c*CELL+CELL/2, cy=M+r*CELL+CELL/2;
+      h+=`<circle cx="${cx}" cy="${cy}" r="${CELL*0.46}" fill="none" stroke="#f0a05a" stroke-width="4" stroke-dasharray="6 4" pointer-events="none"/>`;
+    });
+  }
+  svg.innerHTML=h;
+}
+
+/* ============================================================
+   UI
+============================================================ */
+function render(){
+  document.getElementById('runde').textContent=state.runde;
+  document.getElementById('sPunkte').textContent=state.punkte;
+  document.getElementById('sRichtig').textContent=state.richtig;
+  document.getElementById('sFalsch').textContent=state.falsch;
+  document.getElementById('sBest').textContent=state.bestwert!==null?state.bestwert:'\u2013';
+  document.getElementById('btnPruefen').disabled=state.ausgewertet;
+  document.getElementById('btnWeiter').disabled=!state.ausgewertet;
+}
+
+function zeigeAufgabe(){
+  state.board = fenToBoard(state.aktuell.f);
+  state.threats = findThreats(state.aktuell.f, state.aktuell.wer);
+  state.markiert = new Set();
+  state.ausgewertet = false;
+  drawBrett();
+  const farbe = state.aktuell.wer==='w' ? '<b>Wei\u00df</b>' : '<b>Schwarz</b>';
+  document.getElementById('zugInfo').innerHTML =
+    `Befragte Farbe: ${farbe}. <i>Stufe: ${STUFEN_NAMEN[state.aktuell.stufe]}.</i>`;
+  document.getElementById('frage').innerHTML = state.aktuell.t;
+  document.getElementById('feedback').classList.remove('on');
+  document.getElementById('feedback').innerHTML='';
+  render();
+}
+
+function brettKlick(evt){
+  if(state.ausgewertet) return;
+  const target = evt.target;
+  if(!target.classList || !target.classList.contains('cell')) return;
+  const r=parseInt(target.dataset.r,10), c=parseInt(target.dataset.c,10);
+  const piece = state.board[r][c];
+  if(!piece) return;                    // Leere Felder ignorieren
+  if(piece.toUpperCase()==='K') return; // K\u00f6nige z\u00e4hlen nicht (Schach \u2260 Material-Drohung)
+  // Alle anderen Figuren (eigene UND gegnerische) sind anklickbar.
+  // Falsch-Klicks (gegnerisch oder ungef\u00e4hrdet) werden als Fehler gewertet.
+  const key=r+','+c;
+  if(state.markiert.has(key)) state.markiert.delete(key);
+  else state.markiert.add(key);
+  drawBrett();
+}
+
+function auswerten(){
+  if(state.ausgewertet) return;
+  state.ausgewertet=true;
+  // Punkte
+  let treffer=0, fehler=0;
+  // Wir werten K\u00f6nig nicht als Bedrohung-Ziel: filtere aus threats
+  const echteThreats=new Set();
+  state.threats.forEach(key=>{
+    const [r,c]=key.split(',').map(Number);
+    const p=state.board[r][c];
+    if(p && p.toUpperCase()!=='K') echteThreats.add(key);
+  });
+  state.threats=echteThreats;
+  state.markiert.forEach(key=>{
+    if(state.threats.has(key)) treffer++;
+    else fehler++;
+  });
+  let uebersehen=0;
+  state.threats.forEach(key=>{ if(!state.markiert.has(key)) uebersehen++; });
+  // Punkte pro Runde: max(0, 2*treffer - 1*fehler), +2 Bonus wenn perfekt
+  let rundenPunkte = Math.max(0, 2*treffer - fehler);
+  const perfekt = (treffer===state.threats.size && fehler===0 && state.threats.size>0);
+  if(perfekt) rundenPunkte += 2;
+  state.punkte += rundenPunkte;
+  state.richtig += treffer;
+  state.falsch += fehler;
+  if(state.bestwert===null || state.punkte>state.bestwert) state.bestwert=state.punkte;
+  // Feedback-Text
+  const info = attackerInfo(state.aktuell.f, state.aktuell.wer);
+  let detail = '';
+  if(state.threats.size===0){
+    detail = '<i>In dieser Stellung gab es keine Bedrohungen.</i>';
+  } else {
+    const zeilen=[];
+    state.threats.forEach(key=>{
+      const [r,c]=key.split(',').map(Number);
+      const piece = state.board[r][c];
+      const figName = FIG_NAME[piece.toUpperCase()] || piece;
+      const angreifer = (info[key]||[]).map(([ar,ac,ap])=>{
+        const an=FIG_NAME[ap.toUpperCase()]||ap;
+        return `${an} auf ${feldName(ar,ac)}`;
+      });
+      zeilen.push(`<li><b>${figName}</b> auf <b>${feldName(r,c)}</b> &mdash; bedroht von ${angreifer.join(' und ')}.</li>`);
+    });
+    detail = `<ul style="margin:6px 0;padding-left:20px">${zeilen.join('')}</ul>`;
+  }
+  let kopf;
+  if(perfekt){
+    kopf = `<b>\u2728 Perfekt!</b> Alle ${state.threats.size} Bedrohungen erkannt &ndash; ohne Fehler. <b>+${rundenPunkte} Punkte</b> (inkl. Bonus).`;
+  } else if(rundenPunkte>0){
+    kopf = `<b>Solide gemacht.</b> Treffer: ${treffer}, Fehler: ${fehler}, &Uuml;bersehen: ${uebersehen}. <b>+${rundenPunkte} Punkte</b>.`;
+  } else if(state.threats.size===0){
+    kopf = (state.markiert.size===0)
+      ? `<b>\u2728 Richtig erkannt!</b> Hier war nichts in Gefahr. <b>+2 Punkte</b>.`
+      : `<b>Hier war alles ruhig.</b> Keine Punkte abgezogen, keine vergeben.`;
+    if(state.markiert.size===0){ state.punkte+=2; rundenPunkte=2; if(state.punkte>state.bestwert) state.bestwert=state.punkte; }
+  } else {
+    kopf = `<b>Knapp daneben.</b> Treffer: ${treffer}, Fehler: ${fehler}. Keine Punkte diese Runde.`;
+  }
+  document.getElementById('feedback').classList.add('on');
+  document.getElementById('feedback').innerHTML = kopf + '<br><br>' + detail;
+  drawBrett();
+  render();
+}
+
+function naechsteRunde(){
+  state.runde++;
+  starteRunde();
+}
+function starteRunde(){
+  state.aktuell=pickAufgabe();
+  zeigeAufgabe();
+}
+function neueSession(){
+  state.punkte=0;
+  state.richtig=0; state.falsch=0;
+  state.bestwert=null;
+  state.runde=1;
+  state.stufe=document.getElementById('stufeSelect').value;
+  state.benutzt={leicht:new Set(), mittel:new Set(), schwer:new Set()};
+  starteRunde();
+}
+
+document.getElementById('brett').addEventListener('click', brettKlick);
+document.getElementById('stufeSelect').addEventListener('change',(e)=>{
+  state.stufe=e.target.value;
+});
+document.getElementById('btnPruefen').addEventListener('click',auswerten);
+document.getElementById('btnWeiter').addEventListener('click',naechsteRunde);
+document.getElementById('btnReset').addEventListener('click',()=>{
+  if(confirm('Punkte und Bestwert zur\u00fccksetzen?')) neueSession();
+});
+document.getElementById('btnHelp').addEventListener('click',()=>document.getElementById('dlgHelp').classList.add('active'));
+document.getElementById('btnHelpClose').addEventListener('click',()=>document.getElementById('dlgHelp').classList.remove('active'));
+
+/* ===== INIT ===== */
+neueSession();
+/* end */
+</script>
+</body>
+</html>
